@@ -42,7 +42,7 @@ CHUNK_OVERLAP = 200  # Overlap between chunks for context continuity
 # ============================================
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")  # 1.2B model optimized for high-speed CPU inference
-OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.2"))  # Focused, low-entropy sampling
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.0"))  # Deterministic, factual sampling
 OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "256"))  # Optimal token ceiling to prevent slow runaway output
 OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # Keeps model resident in memory, eliminates reload lag
 

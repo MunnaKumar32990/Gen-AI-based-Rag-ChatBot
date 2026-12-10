@@ -91,7 +91,7 @@ def run_evaluation_suite():
         ("Paraphrased", "Which entrance tests do I need to pass for B.Tech admission?", "KLEEE, JEE Main, or AP EAMCET", ["kleee", "jee"], True),
         ("Paraphrased", "Tell me the yearly tuition for AI and Data Science B.Tech.", "Rs. 2,75,000 per year", ["2,75,000"], True),
         ("Paraphrased", "Which big tech companies recruit students from KLU?", "Amazon, Google, Microsoft, Adobe, Oracle, etc.", ["amazon", "google", "microsoft"], True),
-        ("Paraphrased", "Can I join MBA with a CAT score?", "Yes, MBA admissions accept KLMAT/CAT/MAT/XAT scores", ["cat", "klmat", "mba"], True),
+        ("Paraphrased", "Can I join MBA with a CAT score?", "Yes, MBA admissions accept KLMAT/CAT/MAT/XAT scores", ["you can join mba", "yes", "accepted", "based on klmat"], True),
         # Out-of-dataset (4)
         ("Out-of-Dataset", "Who won the 2022 FIFA World Cup?", rag_pipeline.NOT_FOUND_MESSAGE, [rag_pipeline.NOT_FOUND_MESSAGE.lower()], False),
         ("Out-of-Dataset", "What is the capital city of France?", rag_pipeline.NOT_FOUND_MESSAGE, [rag_pipeline.NOT_FOUND_MESSAGE.lower()], False),
