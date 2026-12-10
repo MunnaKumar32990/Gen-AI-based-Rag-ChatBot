@@ -4,16 +4,17 @@ Handles loading and chunking of documents from the data directory
 Supports text files, PDFs, and other document formats
 """
 
+import json
 import os
 from pathlib import Path
 from typing import List, Dict
 import logging
 
+import pandas as pd
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import (
     TextLoader,
     PyPDFLoader,
-    DirectoryLoader,
 )
 from langchain_core.documents import Document
 
@@ -45,32 +46,106 @@ class DocumentLoader:
         )
         self.data_dir = DATA_DIR
         
-    def load_single_file(self, file_path: Path) -> List[Document]:
+    def _clean_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Clean missing values, whitespace, and duplicate records from a DataFrame."""
+        if df.empty:
+            return df
+        df = df.dropna(how="all").copy()
+        for col in df.columns:
+            df[col] = df[col].apply(lambda v: v.strip() if isinstance(v, str) else v)
+        df = df.replace("", pd.NA).dropna(how="all")
+        df = df.drop_duplicates().reset_index(drop=True)
+        return df
+
+    def _dataframe_to_documents(self, df: pd.DataFrame, source_label: str) -> List[Document]:
+        """Convert each cleaned DataFrame row into a searchable Document."""
+        documents: List[Document] = []
+        for idx, row in df.iterrows():
+            parts = [
+                f"{col}: {row[col]}"
+                for col in df.columns
+                if pd.notna(row[col]) and str(row[col]).strip() != ""
+            ]
+            if not parts:
+                continue
+            content = "\n".join(parts)
+            documents.append(
+                Document(
+                    page_content=content,
+                    metadata={"source": source_label, "row": int(idx) + 1},
+                )
+            )
+        return documents
+
+    def _load_structured_file(self, file_path: Path, source_label: str) -> List[Document]:
+        """Load and clean CSV or JSON datasets using Pandas."""
+        ext = file_path.suffix.lower()
+        if ext == ".csv":
+            df = pd.read_csv(file_path, encoding="utf-8")
+        elif ext == ".json":
+            with open(file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                # Support {"records": [...]} or single dict
+                list_values = [v for v in data.values() if isinstance(v, list)]
+                records = list_values[0] if len(list_values) == 1 else [data]
+            elif isinstance(data, list):
+                records = data
+            else:
+                records = [{"content": str(data)}]
+            df = pd.json_normalize(records)
+        else:
+            return []
+
+        cleaned_df = self._clean_dataframe(df)
+        return self._dataframe_to_documents(cleaned_df, source_label)
+
+    def _load_docx_file(self, file_path: Path, source_label: str) -> List[Document]:
+        """Load text paragraphs from a .docx file."""
+        from docx import Document as DocxDocument
+
+        doc = DocxDocument(str(file_path))
+        paragraphs = [p.text.strip() for p in doc.paragraphs if p.text and p.text.strip()]
+        if not paragraphs:
+            return []
+        return [Document(page_content="\n".join(paragraphs), metadata={"source": source_label})]
+
+    def load_single_file(self, file_path: Path, source_label: str | None = None) -> List[Document]:
         """
         Load a single file and return documents
         
         Args:
             file_path: Path to the file
+            source_label: Optional override for source metadata
             
         Returns:
             List of Document objects
         """
         try:
             file_extension = file_path.suffix.lower()
-            
-            if file_extension == ".pdf":
+            if source_label is None:
+                try:
+                    source_label = str(file_path.relative_to(self.data_dir.parent)).replace("\\", "/")
+                except ValueError:
+                    source_label = file_path.name
+
+            if file_extension in [".csv", ".json"]:
+                documents = self._load_structured_file(file_path, source_label)
+            elif file_extension == ".docx":
+                documents = self._load_docx_file(file_path, source_label)
+            elif file_extension == ".pdf":
                 loader = PyPDFLoader(str(file_path))
+                documents = loader.load()
+                for doc in documents:
+                    doc.metadata["source"] = source_label
             elif file_extension in [".txt", ".md"]:
                 loader = TextLoader(str(file_path), encoding='utf-8')
+                documents = loader.load()
+                for doc in documents:
+                    doc.metadata["source"] = source_label
             else:
                 logger.warning(f"Unsupported file type: {file_path}")
                 return []
-            
-            documents = loader.load()
-            
-            # Add source metadata
-            for doc in documents:
-                doc.metadata["source"] = str(file_path.relative_to(self.data_dir.parent))
             
             logger.info(f"Loaded {len(documents)} document(s) from {file_path.name}")
             return documents

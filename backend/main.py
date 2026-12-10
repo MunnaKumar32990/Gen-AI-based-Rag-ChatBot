@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-from backend.config import API_TITLE, API_VERSION, API_DESCRIPTION
+from backend.config import API_TITLE, API_VERSION, API_DESCRIPTION, OLLAMA_MODEL
 from backend.schemas import (
     ChatRequest,
     ChatResponse,
@@ -115,7 +115,7 @@ async def chat(request: ChatRequest):
         if not rag_pipeline.check_ollama_health():
             raise HTTPException(
                 status_code=503,
-                detail="Ollama service is not available. Please ensure Ollama is running with 'ollama serve' and the model is pulled with 'ollama pull llama3'"
+                detail=f"Ollama service is not available. Please ensure Ollama is running with 'ollama serve' and the model is pulled with 'ollama pull {OLLAMA_MODEL}'"
             )
         
         # Generate response using RAG pipeline

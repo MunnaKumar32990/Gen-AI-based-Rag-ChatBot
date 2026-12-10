@@ -14,6 +14,8 @@ from backend.config import (
     OLLAMA_MODEL,
     OLLAMA_TEMPERATURE,
     OLLAMA_MAX_TOKENS,
+    OLLAMA_KEEP_ALIVE,
+    TOP_K_RESULTS,
     PROMPTS_DIR,
 )
 from backend.vector_store import vector_store
@@ -30,12 +32,15 @@ class RAGPipeline:
     Retrieves relevant documents and generates responses using LLaMA 3
     """
     
+    NOT_FOUND_MESSAGE = "I could not find this information in the provided dataset."
+
     def __init__(self):
         """Initialize the RAG pipeline"""
         self.ollama_url = f"{OLLAMA_BASE_URL}/api/generate"
         self.model_name = OLLAMA_MODEL
         self.temperature = OLLAMA_TEMPERATURE
         self.max_tokens = OLLAMA_MAX_TOKENS
+        self.keep_alive = OLLAMA_KEEP_ALIVE
         self.system_prompt = self._load_system_prompt()
     
     def _load_system_prompt(self) -> str:
@@ -54,20 +59,19 @@ class RAGPipeline:
     
     def _get_default_system_prompt(self) -> str:
         """Get default system prompt if file is not found"""
-        return """You are a helpful college information assistant. Your role is to answer questions about the college based ONLY on the provided context documents.
-
-CRITICAL RULES:
-1. Answer ONLY using information from the provided context
-2. If the context doesn't contain the answer, say "I don't have information about that in the college documents"
-3. Do NOT mention source files or citations in your answer
-4. Be precise, helpful, and friendly
-5. Do not make up or assume information not present in the context
-6. If multiple sources provide relevant info, synthesize them coherently
-7. Provide clean, natural answers without any references to where the information came from"""
+        return (
+            "You are a helpful college information assistant.\n\n"
+            "RULES:\n"
+            "1. Answer using only the retrieved context.\n"
+            f'2. If the context does not contain the answer, say: "{self.NOT_FOUND_MESSAGE}"\n'
+            "3. Do not invent facts or use outside general knowledge.\n"
+            "4. Be concise, accurate, and direct.\n"
+            "5. Do NOT mention source file names in your answer."
+        )
     
     def _build_prompt(self, question: str, context: str) -> str:
         """
-        Build the complete prompt for LLaMA 3
+        Build the complete prompt for the LLM
         
         Args:
             question: User's question
@@ -76,39 +80,41 @@ CRITICAL RULES:
         Returns:
             Formatted prompt string
         """
-        prompt = f"""{self.system_prompt}
+        if "{context}" in self.system_prompt and "{question}" in self.system_prompt:
+            return self.system_prompt.format(context=context, question=question)
 
-CONTEXT DOCUMENTS:
-{context}
-
-USER QUESTION: {question}
-
-ANSWER:"""
-        
-        return prompt
+        return (
+            f"{self.system_prompt}\n\n"
+            f"CONTEXT DOCUMENTS:\n{context}\n\n"
+            f"USER QUESTION: {question}\n\n"
+            f"ANSWER:"
+        )
     
-    def _call_ollama(self, prompt: str) -> str:
+    def _call_ollama(self, prompt: str, model_name: str | None = None) -> str:
         """
         Call Ollama API to generate response
         
         Args:
             prompt: Complete prompt with context and question
+            model_name: Optional model override
             
         Returns:
-            Generated response from LLaMA 3
+            Generated response from Ollama
         """
+        active_model = model_name or self.model_name
         try:
             payload = {
-                "model": self.model_name,
+                "model": active_model,
                 "prompt": prompt,
                 "stream": False,
+                "keep_alive": self.keep_alive,
                 "options": {
                     "temperature": self.temperature,
                     "num_predict": self.max_tokens,
                 }
             }
             
-            logger.info(f"Calling Ollama API with model: {self.model_name}")
+            logger.info(f"Calling Ollama API with model: {active_model}")
             
             response = requests.post(
                 self.ollama_url,
@@ -145,27 +151,47 @@ ANSWER:"""
         try:
             response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5)
             return response.status_code == 200
-        except:
+        except Exception:
             return False
+
+    def list_available_models(self) -> List[str]:
+        """Return model names available in the local Ollama instance."""
+        try:
+            response = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5)
+            response.raise_for_status()
+            models = response.json().get("models", [])
+            return [m.get("name") for m in models if m.get("name")]
+        except Exception:
+            return [self.model_name]
     
-    def generate_response(self, question: str) -> ChatResponse:
+    def generate_response(
+        self,
+        question: str,
+        model_name: str | None = None,
+        top_k: int = TOP_K_RESULTS,
+        store=None,
+    ) -> ChatResponse:
         """
         Generate response using RAG pipeline
         
         Args:
             question: User's question
+            model_name: Optional Ollama model override
+            top_k: Number of top chunks to retrieve
+            store: Optional VectorStore/custom retriever override
             
         Returns:
             ChatResponse with answer and sources
         """
         logger.info(f"Processing question: '{question[:100]}...'")
+        active_store = store or vector_store
         
         # Step 1: Retrieve relevant context
-        context, sources = vector_store.get_relevant_context(question)
+        context, sources = active_store.get_relevant_context(question, k=top_k)
         
         if not context:
             return ChatResponse(
-                answer="I couldn't find any relevant information in the college documents to answer your question. Please try rephrasing or ask about topics covered in our documentation.",
+                answer=self.NOT_FOUND_MESSAGE,
                 sources=[],
                 conversation_id=None
             )
@@ -174,7 +200,7 @@ ANSWER:"""
         prompt = self._build_prompt(question, context)
         
         # Step 3: Generate response
-        answer = self._call_ollama(prompt)
+        answer = self._call_ollama(prompt, model_name=model_name)
         
         # Step 4: Format sources
         source_documents = [

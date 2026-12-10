@@ -41,14 +41,16 @@ CHUNK_OVERLAP = 200  # Overlap between chunks for context continuity
 # Ollama/LLaMA Configuration
 # ============================================
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "phi3:mini")  # Available locally
-OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.3"))  # Lower for more focused answers
-OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "512"))  # Reduced for faster responses
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")  # 1.2B model optimized for high-speed CPU inference
+OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.2"))  # Focused, low-entropy sampling
+OLLAMA_MAX_TOKENS = int(os.getenv("OLLAMA_MAX_TOKENS", "256"))  # Optimal token ceiling to prevent slow runaway output
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")  # Keeps model resident in memory, eliminates reload lag
 
 # ============================================
 # RAG Retrieval Configuration
 # ============================================
 TOP_K_RESULTS = int(os.getenv("TOP_K_RESULTS", "3"))  # Reduced for smaller model context
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.35"))  # Minimum similarity for grounding
 
 # ============================================
 # API Configuration
@@ -60,7 +62,7 @@ API_DESCRIPTION = "Production-ready RAG chatbot for college-related queries usin
 # ============================================
 # Supported File Extensions
 # ============================================
-SUPPORTED_EXTENSIONS = [".txt", ".pdf", ".md", ".docx"]
+SUPPORTED_EXTENSIONS = [".csv", ".json", ".txt", ".pdf", ".md", ".docx"]
 
 # ============================================
 # Logging Configuration

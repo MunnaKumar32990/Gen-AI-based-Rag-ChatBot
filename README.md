@@ -10,7 +10,8 @@ A production-ready Retrieval Augmented Generation (RAG) chatbot system for colle
 - ✅ **Document Sources**: Automatically cites source documents in responses
 - ✅ **Production-Ready**: Clean architecture, comprehensive error handling, logging
 - ✅ **REST API**: FastAPI with automatic OpenAPI documentation
-- ✅ **Flexible**: Supports TXT, PDF, MD, DOCX file formats
+- ✅ **Flexible**: Supports CSV, JSON (with Pandas cleaning & deduplication), TXT, PDF, MD, DOCX file formats
+- ✅ **Dual UI**: Streamlit interface (`streamlit_app.py`) + React/Vite web frontend (`frontend/`)
 - ✅ **Modular**: Clean separation of concerns for easy maintenance
 
 ## 📁 Project Structure
@@ -144,17 +145,28 @@ python scripts/index_data.py
 ✓ INDEXING COMPLETED SUCCESSFULLY!
 ```
 
-### 7. Start the FastAPI Server
+### 7. Run the Application
+
+#### Option A: Streamlit UI (Recommended for Assignment Demo)
 
 ```bash
-# Method 1: Direct Python
-python -m backend.main
-
-# Method 2: Using uvicorn (recommended for development)
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+python -m streamlit run streamlit_app.py
 ```
 
-**Server will start at**: `http://localhost:8000`
+#### Option B: FastAPI Backend + React Frontend
+
+```bash
+# Terminal 1: Start FastAPI backend
+python -m backend.main
+
+# Terminal 2: Start React frontend
+cd frontend
+npm install
+npm run dev
+```
+
+**FastAPI server**: `http://localhost:8000` (Swagger UI at `http://localhost:8000/docs`)
+**React UI**: `http://localhost:3000`
 
 ### 8. Test the API
 

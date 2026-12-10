@@ -3,7 +3,7 @@ Pydantic models for request/response validation
 Defines the API contract for the chatbot endpoints
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import List, Optional
 
 
@@ -12,24 +12,24 @@ class ChatRequest(BaseModel):
     Request model for chat endpoint
     """
     question: str = Field(
-        ..., 
+        ...,
         description="User's question about the college",
         min_length=1,
         max_length=500,
-        example="What are the admission requirements for B.Tech?"
     )
     conversation_id: Optional[str] = Field(
         None,
         description="Optional conversation ID for maintaining context"
     )
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "question": "What are the placement statistics for 2024?",
                 "conversation_id": "conv_12345"
             }
         }
+    )
 
 
 class SourceDocument(BaseModel):
@@ -55,8 +55,8 @@ class ChatResponse(BaseModel):
         description="Conversation ID for tracking"
     )
     
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "answer": "The B.Tech admission process requires...",
                 "sources": [
@@ -69,6 +69,7 @@ class ChatResponse(BaseModel):
                 "conversation_id": "conv_12345"
             }
         }
+    )
 
 
 class HealthResponse(BaseModel):

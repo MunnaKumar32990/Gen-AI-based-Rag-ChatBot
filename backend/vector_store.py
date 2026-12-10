@@ -19,6 +19,7 @@ from backend.config import (
     CHROMA_COLLECTION_NAME,
     CHROMA_PERSIST_DIRECTORY,
     TOP_K_RESULTS,
+    SIMILARITY_THRESHOLD,
 )
 
 # Configure logging
@@ -156,10 +157,17 @@ class VectorStore:
             logger.error(f"Error performing similarity search: {str(e)}")
             return []
     
+    @staticmethod
+    def _distance_to_similarity(distance: float) -> float:
+        """Convert normalized L2 squared distance from ChromaDB into [0, 1] similarity."""
+        similarity = 1.0 - (float(distance) / 2.0)
+        return max(0.0, min(1.0, round(similarity, 4)))
+
     def get_relevant_context(
-        self, 
-        query: str, 
-        k: int = TOP_K_RESULTS
+        self,
+        query: str,
+        k: int = TOP_K_RESULTS,
+        min_score: float = SIMILARITY_THRESHOLD,
     ) -> Tuple[str, List[Dict]]:
         """
         Get relevant context and source information for a query
@@ -167,6 +175,7 @@ class VectorStore:
         Args:
             query: User's question
             k: Number of top results to return
+            min_score: Minimum similarity threshold to include a chunk
             
         Returns:
             Tuple of (combined_context_text, list_of_source_dicts)
@@ -176,23 +185,31 @@ class VectorStore:
         if not results:
             return "", []
         
-        # Prepare context and sources
+        # Prepare context and sources, filtering out low-similarity noise
         context_parts = []
         sources = []
         
-        for i, (doc, score) in enumerate(results, 1):
-            # Add to context with source reference
+        for doc, score in results:
+            similarity = self._distance_to_similarity(score)
+            if similarity < min_score:
+                continue
+
+            idx = len(sources) + 1
+            source_name = doc.metadata.get('source', 'unknown')
+            row_info = f" (row {doc.metadata['row']})" if 'row' in doc.metadata else ""
             context_parts.append(
-                f"[Source {i}: {doc.metadata.get('source', 'unknown')}]\n{doc.page_content}\n"
+                f"[Source {idx}: {source_name}{row_info}]\n{doc.page_content}\n"
             )
             
-            # Add to sources list
             sources.append({
                 "content": doc.page_content,
-                "source": doc.metadata.get('source', 'unknown'),
-                "relevance_score": float(1 - score)  # Convert distance to similarity
+                "source": f"{source_name}{row_info}",
+                "relevance_score": similarity
             })
         
+        if not context_parts:
+            return "", []
+
         combined_context = "\n---\n".join(context_parts)
         
         return combined_context, sources
